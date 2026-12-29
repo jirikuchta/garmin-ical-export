@@ -24,7 +24,11 @@ class ActivityTypeData(TypedDict):
     parentTypeId: int
 
 
-class ActivityData(TypedDict):
+class _OptionalActivityData(TypedDict, total=False):
+    startTimeGMT: Optional[str]
+
+
+class ActivityData(_OptionalActivityData):
     activityId: int
     activityName: Optional[str]
     activityType: ActivityTypeData
