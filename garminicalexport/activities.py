@@ -71,16 +71,36 @@ class Activity:
 
     @property
     def ical_dtstart(self) -> datetime:
-        start_time = datetime.strptime(
-            self._data["startTimeLocal"], "%Y-%m-%d %H:%M:%S")
-        if self._tzinfo:
-            start_time = start_time.replace(tzinfo=self._tzinfo)
-        return start_time
+        time_format = "%Y-%m-%d %H:%M:%S"
+        start_time = datetime.strptime(self._data["startTimeLocal"], time_format)
+        if self._tzinfo is None:
+            return start_time
+
+        # Use UTC for both calendar fields so elapsed seconds are independent
+        # of clock changes and the calendar client's timezone rules.
+        utc = vobject.icalendar.utc
+        # Older vobject versions return pytz zones.
+        if hasattr(self._tzinfo, "localize"):
+            a = self._tzinfo.localize(start_time, is_dst=True)
+            b = self._tzinfo.localize(start_time, is_dst=False)
+        else:
+            a = start_time.replace(tzinfo=self._tzinfo)
+            b = a.replace(fold=1)
+        if a.utcoffset() == b.utcoffset():
+            return a.astimezone(utc)
+
+        # In a repeated hour use Garmin's GMT time if available. Otherwise
+        # iCalendar interprets the local time as its first occurrence.
+        first, second = sorted(t.astimezone(utc) for t in (a, b))
+        if self._data.get("startTimeGMT") == second.strftime(time_format):
+            return second
+        return first
 
     @property
     def ical_dtend(self) -> datetime:
-        duration = self._data.get(
-            "elapsedDuration", self._data.get("duration"))
+        duration = self._data.get("elapsedDuration")
+        if duration is None:
+            duration = self._data.get("duration")
         return self.ical_dtstart + timedelta(seconds=round(duration or 0))
 
 
